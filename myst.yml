@@ -1,0 +1,33 @@
+# Jupyter Book 2 / MyST configuration file.
+# This single file controls BOTH the project settings and the table of contents
+# (in Jupyter Book v1 these were split across _config.yml and _toc.yml).
+# Reference: https://mystmd.org/guide/frontmatter
+version: 1
+
+project:
+  title: "MLE5243 — Current Topics in Materials AI"
+  downloads: []
+  
+  toc:
+    - file: intro-python.md
+    - title: "Week 0 — Getting Ready"
+      children:
+        - file: week00-0_Introduction.ipynb
+        - file: week00-1_lecture.ipynb
+        - file: week00-2_python.ipynb
+        - file: week00-3_packages.ipynb
+        - file: week00-4_errors.ipynb
+    - title: "Week 1 — Introduction to Neural Networks"
+      children:
+        - file: L1_1_Introduction_to_NN.ipynb
+        - file: L1_2_Cost_Function_and_Backpropagation.ipynb
+        
+        
+        
+        
+    
+site:
+  template: book-theme
+   
+  #   logo: logo.png
+  #   favicon: favicon.ico
