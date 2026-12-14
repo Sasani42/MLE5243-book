@@ -1,4 +1,4 @@
-# MLE5217 course book — pilot
+# MLE5243 course book — pilot
 
 A one-week pilot built with **Jupyter Book 2** (the MyST-based version). It shows how
 to combine, on a single browser page: lecture prose, an embedded video, a **runnable**
@@ -23,8 +23,8 @@ You need two things installed: **Python** (you already have Anaconda) and **Node
 
 1. Create and activate a clean Python environment, e.g.:
    ```bash
-   conda create -n mle5217-book python=3.11 -y
-   conda activate mle5217-book
+   conda create -n mle5243-book python=3.11 -y
+   conda activate mle5243-book
    ```
 2. Install the Python packages:
    ```bash
@@ -39,7 +39,7 @@ You need two things installed: **Python** (you already have Anaconda) and **Node
 
 ## 2. Preview the book locally
 
-From inside the `mle5217-book/` folder:
+From inside the `mle5243-book/` folder:
 
 ```bash
 jupyter book start
