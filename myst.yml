@@ -24,11 +24,11 @@ project:
       children:
         - file: L1_1_Introduction_to_NN.ipynb
         - file: L1_2_Cost_Function_and_Backpropagation.ipynb
-    - title: "Week 2 - Introduction to Linear Algebra"
-      children:
-        - file: L2_1_Intro_Linear_Algebra_Vectors.ipynb
-        - file: L2_2_Matrices.ipynb
-        - file: L2_3_Tensors.ipynb
+    # - title: "Week 2 - Introduction to Linear Algebra"
+    #   children:
+    #     - file: L2_1_Intro_Linear_Algebra_Vectors.ipynb
+    #     - file: L2_2_Matrices.ipynb
+    #     - file: L2_3_Tensors.ipynb
         
         
         
