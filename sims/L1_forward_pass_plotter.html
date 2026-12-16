@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Watch a Neural Network Draw a Curve – MLE5243</title>
+<style>
+  :root{
+    --ink:#1f2a44; --muted:#6b7590; --bg:#f6f8fc; --card:#ffffff;
+    --pos:#3f7fd0; --neg:#e8772e; --act:#6a4bc4; --focus:#ff9f1c; --ok:#1e9e5a;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  .wrap{max-width:1080px;margin:0 auto;padding:18px 22px 36px}
+  h1{font-size:1.45rem;margin:0 0 4px}
+  .sub{margin:0 0 14px;color:var(--muted)}
+  .panel{background:var(--card);border-radius:14px;padding:14px 16px 16px;box-shadow:0 4px 18px rgba(30,40,80,.07)}
+  .controls{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
+  .group{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .controls label{font-size:.86rem;color:var(--muted)}
+  select,button{font:inherit;font-size:.9rem;padding:7px 12px;border-radius:9px;border:1px solid #cfd6e6;background:#fff;color:var(--ink);cursor:pointer}
+  button.primary{background:var(--ink);color:#fff;border-color:var(--ink);min-width:96px}
+  button.soft{background:#eef2fb}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  input[type=range]{vertical-align:middle;width:110px}
+  .check{display:flex;align-items:center;gap:4px;font-size:.86rem;color:var(--muted);cursor:pointer}
+  svg{width:100%;height:auto;display:block}
+  .edge{fill:none;transition:opacity .25s}
+  .edge.active{opacity:1 !important;stroke-dasharray:7 6;animation:flow .5s linear infinite}
+  @keyframes flow{to{stroke-dashoffset:-13}}
+  .node{stroke-width:2.5;transition:fill .3s, stroke .3s}
+  .node.active{stroke:var(--focus) !important;stroke-width:4.5}
+  .nval{font-size:15px;font-weight:700;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+  .collabel{font-size:14px;fill:var(--muted);text-anchor:middle;font-weight:600}
+  .wlabel text{font-size:11.5px;font-weight:700;text-anchor:middle;dominant-baseline:central}
+  .wlabel rect{fill:#fff;opacity:.9}
+  .axis{stroke:#b9c2d6;stroke-width:1.2}
+  .grid{stroke:#eef1f7;stroke-width:1}
+  .tick{font-size:12px;fill:var(--muted)}
+  .below{display:grid;grid-template-columns:1.7fr 1fr;gap:14px;margin-top:10px}
+  @media (max-width:820px){.below{grid-template-columns:1fr}}
+  .card{background:#f8faff;border:1px solid #e3e8f4;border-radius:12px;padding:12px 14px}
+  .card h3{margin:0 0 4px;font-size:1rem}
+  .stage{font-size:.78rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+  .calc{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem;line-height:1.6;background:#fff;border:1px solid #e6e9f2;border-radius:8px;padding:8px 10px;margin-top:8px;white-space:pre-wrap;min-height:3.4em}
+  .dots{display:flex;gap:6px;margin:6px 0 2px}
+  .dots span{flex:1;height:7px;border-radius:9px;background:#e6eaf4}
+  .dots span.on{background:linear-gradient(90deg,#ffb347,#ff9f1c)}
+  .dots span.done{background:#1e9e5a}
+  .note{font-size:.9rem;line-height:1.5}
+  .yay{background:linear-gradient(90deg,#e9fbf1,#fff8e6);border-radius:10px;padding:10px 12px;margin-top:10px;font-weight:600;display:none}
+  .legend{font-size:.8rem;color:var(--muted);margin-top:6px}
+  .sw{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin:0 4px 0 8px}
+  footer{color:var(--muted);font-size:.8rem;margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎨 Watch a Neural Network Draw a Curve</h1>
+  <p class="sub">One number goes in, one number comes out. Each answer becomes a dot on the graph. Keep going… and a pattern appears! ✨</p>
+
+  <div class="panel">
+    <div class="controls">
+      <div class="group">
+        <button class="primary" id="runBtn">▶ Run</button>
+        <button class="soft" id="stepBtn" title="Do one layer of the calculation">⏭ Next step</button>
+        <button class="soft" id="pointBtn" title="Finish the current data point">⏩ Next point</button>
+        <button class="soft" id="resetBtn">↺ Reset</button>
+      </div>
+      <div class="group">
+        <label for="speed">Speed</label>
+        <input type="range" id="speed" min="0" max="4" step="1" value="2" aria-label="Speed">
+        <span id="speedLbl" style="font-size:.85rem;color:var(--muted);min-width:34px">1×</span>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="group">
+        <label for="netSel">Network</label>
+        <select id="netSel">
+          <option value="wave">Network A</option>
+          <option value="hill">Network B</option>
+          <option value="steps">Network C</option>
+          <option value="random">🎲 Random weights</option>
+        </select>
+      </div>
+      <div class="group">
+        <label for="nSel">Data points</label>
+        <select id="nSel"><option>10</option><option selected>15</option><option>25</option><option>50</option></select>
+      </div>
+      <div class="group">
+        <label for="orderSel">Order</label>
+        <select id="orderSel"><option value="lr">left → right</option><option value="random">random order</option></select>
+      </div>
+      <label class="check"><input type="checkbox" id="showW"> show weights</label>
+      <label class="check"><input type="checkbox" id="joinDots"> join the dots</label>
+      <button class="soft" id="curveBtn">Reveal full curve</button>
+    </div>
+
+    <svg id="svg" viewBox="0 0 1000 470" role="img" aria-label="Neural network and output plot"></svg>
+    <div class="legend">Connections: <span class="sw" style="background:var(--pos)"></span>positive weight <span class="sw" style="background:var(--neg)"></span>negative weight (thicker = bigger). &nbsp;Neurons: blue = positive value, orange = negative value.</div>
+
+    <div class="below">
+      <div class="card">
+        <div class="stage" id="stageLbl">Ready</div>
+        <h3 id="stageTitle">Press ▶ Run or ⏭ Next step to start</h3>
+        <div class="note" id="stageText">The weights and biases are fixed. No learning here — the network just calculates.</div>
+        <div class="calc" id="calc">—</div>
+      </div>
+      <div class="card">
+        <h3>📈 Progress</h3>
+        <div class="note"><b id="count">0</b> of <b id="total">15</b> points plotted</div>
+        <div class="dots" id="stageDots"><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="note" style="font-size:.8rem;color:var(--muted)">input → hidden 1 → hidden 2 → output → plot</div>
+        <div class="yay" id="yay"></div>
+        <div class="note" style="margin-top:10px">
+          🤔 <b>Think about it:</b> Every dot came from the <i>same</i> network with the <i>same</i> weights. Only the input changed. Change the weights → you get a different curve. So <b>training</b> means finding the weights that draw the curve <i>we</i> want!
+        </div>
+      </div>
+    </div>
+  </div>
+  <footer>MLE5243 Current Topics in Materials AI · Lecture 1. A 1–3–3–1 network with tanh activation in the hidden layers and no activation on the output. Weights and data are toy values.</footer>
+</div>
+
+<script>
+// ---------------------------------------------------------------
+// Networks: 1 input -> 3 (tanh) -> 3 (tanh) -> 1 (linear)
+// W2[j][k] = weight from hidden-1 neuron k into hidden-2 neuron j
+// ---------------------------------------------------------------
+const NETS = {
+  wave:  {W1:[0.7,1.4,-1.0], b1:[-0.1,2.7,1.8],
+          W2:[[-1.0,0.7,-0.9],[0.7,2.3,-1.2],[-1.4,0.6,-1.1]], b2:[0.4,0.0,0.2],
+          W3:[-1.2,-0.3,-1.2], b3:0.5},
+  hill:  {W1:[1.4,0.7,0.7], b1:[-0.1,1.2,-1.0],
+          W2:[[0.9,-0.1,1.5],[-0.7,-0.4,1.1],[-1.0,-1.9,-0.8]], b2:[0.0,-1.6,-0.6],
+          W3:[-1.2,1.2,-1.2], b3:0.8},
+  steps: {W1:[-1.3,2.2,-0.9], b1:[1.6,3.3,1.1],
+          W2:[[0.2,-0.2,-0.5],[-1.2,-0.3,-1.5],[-0.7,1.1,0.7]], b2:[0.0,0.4,-0.1],
+          W3:[0.0,0.8,0.6], b3:0.0},
+};
+const XMIN=-3, XMAX=3;
+
+function r1(v){return Math.round(v*10)/10 || 0}
+function gauss(){let u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function randomNet(){
+  const g=s=>r1(Math.max(-3,Math.min(3,gauss()*s)));
+  return {W1:[0,0,0].map(()=>g(1.3)), b1:[0,0,0].map(()=>g(1.2)),
+          W2:[0,0,0].map(()=>[0,0,0].map(()=>g(1.3))), b2:[0,0,0].map(()=>g(0.8)),
+          W3:[0,0,0].map(()=>g(1.3)), b3:g(0.6)};
+}
+function forward(n,x,rounded=false){
+  // rounded=true: round each shown value to 2 d.p. before it is used, so hand-checks match the screen
+  const r=rounded?(v=>Math.round(v*100)/100):(v=>v);
+  x=r(x);
+  const z1=n.W1.map((w,j)=>r(w*x+n.b1[j])), a1=z1.map(z=>r(Math.tanh(z)));
+  const z2=n.W2.map((row,j)=>r(row.reduce((s,w,k)=>s+w*a1[k],0)+n.b2[j])), a2=z2.map(z=>r(Math.tanh(z)));
+  const y=n.W3.reduce((s,w,k)=>s+w*a2[k],0)+n.b3;
+  return {x,z1,a1,z2,a2,y};
+}
+
+// ---------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------
+const COLX=[70,215,360,500], ROWY=[115,235,355], R=29;
+const P={x0:610,x1:975,y0:40,y1:415};   // plot box
+const NS='http://www.w3.org/2000/svg';
+const svg=document.getElementById('svg');
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;(parent||svg).appendChild(e);return e;}
+function fmt(v,d=2){const r=Number(v.toFixed(d));return (Object.is(r,-0)?0:r).toFixed(d).replace('-','−')}
+function fw(w){return (w<0?'−':'')+Math.abs(w).toFixed(1)}
+function par(v,d=2){return Number(v.toFixed(d))<0?`(${fmt(v,d)})`:fmt(v,d)}
+function pw(w){return w<0?`(${fw(w)})`:fw(w)}
+
+// ---------------------------------------------------------------
+// State
+// ---------------------------------------------------------------
+let net, xs=[], idx=-1, stage=4, cur=null, points=[], running=false, timer=null, flying=false, showCurve=false;
+let yLo=-1.5, yHi=1.5, flyToken=0;
+const SPEEDS=[0.35,0.6,1,2,5], SPEEDLBL=['0.35×','0.6×','1×','2×','5×'];
+const BASE=[550,850,850,700,650];
+const $=id=>document.getElementById(id);
+
+function sx(x){return P.x0+(x-XMIN)/(XMAX-XMIN)*(P.x1-P.x0)}
+function sy(y){return P.y1-(y-yLo)/(yHi-yLo)*(P.y1-P.y0)}
+function niceStep(span){const raw=span/5, p=Math.pow(10,Math.floor(Math.log10(raw)));for(const m of [1,2,2.5,5,10]) if(m*p>=raw) return m*p;return 10*p}
+
+function setup(){
+  stopRun();
+  const key=$('netSel').value;
+  net = key==='random' ? randomNet() : JSON.parse(JSON.stringify(NETS[key]));
+  const N=+$('nSel').value;
+  xs=[]; for(let i=0;i<N;i++) xs.push(XMIN+(XMAX-XMIN)*i/(N-1));
+  if($('orderSel').value==='random'){ for(let i=xs.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[xs[i],xs[j]]=[xs[j],xs[i]];} }
+  // y-range from the dense curve (fixed so points never jump)
+  let lo=1e9,hi=-1e9; for(let i=0;i<=300;i++){const y=forward(net,XMIN+6*i/300).y; lo=Math.min(lo,y); hi=Math.max(hi,y);}
+  const span=Math.max(hi-lo,1); yLo=lo-0.15*span; yHi=hi+0.15*span;
+  flyToken++; idx=-1; stage=4; cur=null; points=[]; showCurve=false; flying=false;
+  $('curveBtn').textContent='Reveal full curve';
+  $('total').textContent=N; $('yay').style.display='none';
+  draw(); setText();
+}
+
+// ---------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------
+function nodeFill(v){
+  if(v===null||v===undefined) return '#ffffff';
+  const t=Math.min(1,Math.abs(Math.tanh(v)));
+  const c=v>=0?[63,127,208]:[232,119,46];
+  const mix=c.map(ch=>Math.round(255-(255-ch)*(0.15+0.75*t)));
+  return `rgb(${mix.join(',')})`;
+}
+function textCol(v){return (v!==null&&v!==undefined&&Math.abs(Math.tanh(v))>0.55)?'#fff':'#1f2a44'}
+function edge(x1,y1,x2,y2,w,id,lbl,t){
+  const col=w>=0?'var(--pos)':'var(--neg)';
+  const sw=w===0?1:1.2+Math.min(3,Math.abs(w))*1.6;
+  el('line',{class:'edge',id,x1,y1,x2,y2,stroke:col,'stroke-width':sw,opacity:w===0?0.18:0.38,'stroke-dasharray':w===0?'3 5':''});
+  if($('showW').checked && lbl){
+    const lx=x1+(x2-x1)*t, ly=y1+(y2-y1)*t;
+    const g=el('g',{class:'wlabel'}); el('rect',{x:lx-15,y:ly-8,width:30,height:16,rx:4},g);
+    el('text',{x:lx,y:ly,fill:w>=0?'#2d64ad':'#c25a14'},g,fw(w));
+  }
+}
+function node(cx,cy,v,id,label){
+  el('circle',{class:'node',id,cx,cy,r:R,fill:nodeFill(v),stroke:'#8fa6c9'});
+  el('text',{class:'nval',x:cx,y:cy,fill:textCol(v)},null,(v===null||v===undefined)?'':fmt(v));
+  if(label) el('text',{x:cx,y:cy+R+15,'text-anchor':'middle','font-size':12,fill:'#8a93ab'},null,label);
+}
+function draw(){
+  svg.innerHTML='';
+  // column labels
+  ['Input x','Hidden layer 1','Hidden layer 2','Output y'].forEach((t,i)=>el('text',{class:'collabel',x:COLX[i],y:38},null,t));
+  el('text',{x:COLX[1],y:452,'text-anchor':'middle','font-size':12,fill:'#8a93ab'},null,'tanh');
+  el('text',{x:COLX[2],y:452,'text-anchor':'middle','font-size':12,fill:'#8a93ab'},null,'tanh');
+  // edges
+  for(let j=0;j<3;j++) edge(COLX[0]+R,235,COLX[1]-R,ROWY[j],net.W1[j],`e1_${j}`,true,0.55);
+  for(let j=0;j<3;j++) for(let k=0;k<3;k++) edge(COLX[1]+R,ROWY[k],COLX[2]-R,ROWY[j],net.W2[j][k],`e2_${j}_${k}`,true,0.75);
+  for(let k=0;k<3;k++) edge(COLX[2]+R,ROWY[k],COLX[3]-R,235,net.W3[k],`e3_${k}`,true,0.5);
+  // nodes
+  const has=s=>cur && stage>=s;
+  node(COLX[0],235,has(0)?cur.x:null,'n0');
+  for(let j=0;j<3;j++) node(COLX[1],ROWY[j],has(1)?cur.a1[j]:null,`n1_${j}`,'b = '+fw(net.b1[j]));
+  for(let j=0;j<3;j++) node(COLX[2],ROWY[j],has(2)?cur.a2[j]:null,`n2_${j}`,'b = '+fw(net.b2[j]));
+  node(COLX[3],235,has(3)?cur.y:null,'n3','b = '+fw(net.b3));
+  // arrow to plot
+  el('path',{d:`M ${COLX[3]+R+6} 235 L ${P.x0-18} 235`,stroke:'#cfd6e6','stroke-width':2,'stroke-dasharray':'4 5',fill:'none'});
+  el('path',{d:`M ${P.x0-24} 229 L ${P.x0-16} 235 L ${P.x0-24} 241`,stroke:'#cfd6e6','stroke-width':2,fill:'none'});
+  drawPlot();
+  highlight();
+}
+function drawPlot(){
+  const g=el('g',{id:'plot'});
+  el('rect',{x:P.x0,y:P.y0,width:P.x1-P.x0,height:P.y1-P.y0,fill:'#fbfcff',stroke:'#e3e8f4',rx:6},g);
+  for(let x=-3;x<=3;x++){ el('line',{class:'grid',x1:sx(x),x2:sx(x),y1:P.y0,y2:P.y1},g); el('text',{class:'tick',x:sx(x),y:P.y1+18,'text-anchor':'middle'},g,x); }
+  const st=niceStep(yHi-yLo);
+  for(let y=Math.ceil(yLo/st)*st;y<=yHi+1e-9;y+=st){ el('line',{class:'grid',x1:P.x0,x2:P.x1,y1:sy(y),y2:sy(y)},g); el('text',{class:'tick',x:P.x0-6,y:sy(y)+4,'text-anchor':'end'},g,Number(y.toFixed(2))); }
+  if(yLo<0&&yHi>0) el('line',{class:'axis',x1:P.x0,x2:P.x1,y1:sy(0),y2:sy(0)},g);
+  el('text',{class:'tick',x:(P.x0+P.x1)/2,y:P.y1+36,'text-anchor':'middle','font-weight':600},g,'input x');
+  el('text',{class:'tick',x:P.x1-4,y:P.y0+16,'text-anchor':'end','font-weight':600},g,'output y');
+  if(showCurve){
+    let d=''; for(let i=0;i<=300;i++){const x=XMIN+6*i/300; d+=(i?'L':'M')+sx(x)+' '+sy(forward(net,x).y)+' ';}
+    el('path',{d,fill:'none',stroke:'#6a4bc4','stroke-width':2.5,'stroke-dasharray':'7 5',opacity:.85},g);
+  }
+  if($('joinDots').checked && points.length>1){
+    const s=[...points].sort((a,b)=>a.x-b.x);
+    el('polyline',{points:s.map(p=>sx(p.x)+','+sy(p.y)).join(' '),fill:'none',stroke:'#ff9f1c','stroke-width':2,opacity:.8},g);
+  }
+  points.forEach((p,i)=>{
+    const last=i===points.length-1;
+    el('circle',{cx:sx(p.x),cy:sy(p.y),r:last?7.5:6,fill:last?'#ff9f1c':'#3f7fd0',stroke:'#fff','stroke-width':2},g);
+  });
+  if(points.length){ const p=points[points.length-1];
+    const tx=Math.min(P.x1-70,Math.max(P.x0+70,sx(p.x))), ty=sy(p.y)>P.y0+40?sy(p.y)-16:sy(p.y)+26;
+    el('text',{x:tx,y:ty,'text-anchor':'middle','font-size':12.5,'font-weight':700,fill:'#c97a00'},g,`(${fmt(p.x)}, ${fmt(p.y)})`); }
+}
+function highlight(){
+  document.querySelectorAll('.active').forEach(e=>e.classList.remove('active'));
+  if(!cur || flying) return;
+  const add=id=>{const e=document.getElementById(id); if(e) e.classList.add('active');};
+  if(stage===0) add('n0');
+  if(stage===1){ for(let j=0;j<3;j++){add(`e1_${j}`);add(`n1_${j}`);} }
+  if(stage===2){ for(let j=0;j<3;j++){add(`n2_${j}`); for(let k=0;k<3;k++) add(`e2_${j}_${k}`);} }
+  if(stage===3){ add('n3'); for(let k=0;k<3;k++) add(`e3_${k}`); }
+  if(stage===4) add('n3');
+}
+
+// ---------------------------------------------------------------
+// Explanations
+// ---------------------------------------------------------------
+const TITLES=['Input enters','Hidden layer 1','Hidden layer 2','Output','Plot the answer'];
+function setText(){
+  const dots=[...$('stageDots').children];
+  dots.forEach((d,i)=>{d.className = !cur?'':(i<stage?'done':(i===stage?'on':''));});
+  $('count').textContent=points.length;
+  if(!cur){ $('stageLbl').textContent='Ready'; $('stageTitle').textContent='Press ▶ Run or ⏭ Next step to start';
+    $('stageText').innerHTML='The weights and biases are fixed. No learning here — the network just calculates.'; $('calc').textContent='—'; return; }
+  const k=idx+1, N=xs.length;
+  $('stageLbl').textContent=`Point ${k} of ${N} · step ${stage+1} of 5`;
+  $('stageTitle').textContent=TITLES[stage];
+  let text='', calc='';
+  if(stage===0){ text=`A new number goes into the input node.`; calc=`x = ${fmt(cur.x)}`; }
+  if(stage===1){ text=`Each neuron: <b>multiply</b> x by its weight, <b>add</b> its bias, then <b>switch</b> with tanh.`;
+    calc=[0,1,2].map(j=>`neuron ${j+1}: z = ${pw(net.W1[j])}×${par(cur.x)} + ${par(net.b1[j],1)} = ${fmt(cur.z1[j])}\n          a = tanh(${fmt(cur.z1[j])}) = ${fmt(cur.a1[j])}`).join('\n'); }
+  if(stage===2){ text=`Same recipe, but now the inputs are the 3 outputs of layer 1.`;
+    calc=[0,1,2].map(j=>`neuron ${j+1}: z = ${[0,1,2].map(q=>`${pw(net.W2[j][q])}×${par(cur.a1[q])}`).join(' + ')} + ${par(net.b2[j],1)} = ${fmt(cur.z2[j])}\n          a = tanh(${fmt(cur.z2[j])}) = ${fmt(cur.a2[j])}`).join('\n'); }
+  if(stage===3){ text=`Weighted sum of layer 2, plus the bias. (No activation on the output.)`;
+    calc=`y = ${[0,1,2].map(q=>`${pw(net.W3[q])}×${par(cur.a2[q])}`).join(' + ')} + ${par(net.b3,1)}\n  = ${fmt(cur.y)}`; }
+  if(stage===4){ text=`One number in, one number out. Put the dot on the graph!`; calc=`(x, y) = (${fmt(cur.x)}, ${fmt(cur.y)})`; }
+  $('stageText').innerHTML=text; $('calc').textContent=calc;
+}
+
+// ---------------------------------------------------------------
+// Stepping and running
+// ---------------------------------------------------------------
+function finished(){ return idx>=xs.length-1 && stage===4 && !flying; }
+function nextStage(animate=true, done){
+  if(flying) return;
+  if(finished()){ stopRun(); return; }
+  if(stage===4){ idx++; stage=0; cur=forward(net,xs[idx],true); }
+  else stage++;
+  if(stage===4){
+    draw(); setText();
+    flyDot(animate, ()=>{ points.push({x:cur.x,y:cur.y}); draw(); setText(); afterPoint(); done&&done(); });
+    return;
+  }
+  draw(); setText(); done&&done();
+}
+function afterPoint(){
+  if(points.length===xs.length){
+    stopRun();
+    $('yay').style.display='block';
+    $('yay').innerHTML=`🎉 All ${xs.length} points done! Do you see the pattern? Try <b>join the dots</b> or <b>Reveal full curve</b> — then pick another network or 🎲 random weights.`;
+  } else if(points.length===Math.min(10,xs.length-1) && $('yay').style.display!=='block'){
+    $('yay').style.display='block';
+    $('yay').innerHTML='👀 10 points in… can you guess the shape yet?';
+  }
+}
+function flyDot(animate, cb){
+  if(!animate){ cb(); return; }
+  flying=true; highlight();
+  const sx0=COLX[3], sy0=235, ex=sx(cur.x), ey=sy(cur.y);
+  const cx=(sx0+ex)/2, cy=Math.min(sy0,ey)-90;
+  const dot=el('circle',{r:9,fill:'#ff9f1c',stroke:'#fff','stroke-width':2});
+  const dur=BASE[4]/SPEEDS[+$('speed').value]; const t0=performance.now(); const tok=flyToken;
+  function frame(now){
+    if(tok!==flyToken){ dot.remove(); return; }
+    let t=Math.min(1,(now-t0)/dur); const e=t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+    const x=(1-e)*(1-e)*sx0+2*(1-e)*e*cx+e*e*ex, y=(1-e)*(1-e)*sy0+2*(1-e)*e*cy+e*e*ey;
+    dot.setAttribute('cx',x); dot.setAttribute('cy',y);
+    if(t<1) requestAnimationFrame(frame); else { dot.remove(); flying=false; cb(); }
+  }
+  requestAnimationFrame(frame);
+}
+function loop(){
+  if(!running) return;
+  if(finished()){ stopRun(); return; }
+  const sp=SPEEDS[+$('speed').value];
+  const fast = sp>=5;
+  nextStage(!fast || stage===3, ()=>{
+    if(!running) return;
+    const nextS = stage===4?0:stage+1;
+    timer=setTimeout(loop, fast? (stage===4?60:25) : BASE[nextS]/sp);
+  });
+}
+function startRun(){ if(finished()) setup(); running=true; $('runBtn').textContent='⏸ Pause'; loop(); }
+function stopRun(){ running=false; clearTimeout(timer); $('runBtn').textContent= finished()?'▶ Run again':'▶ Run'; }
+
+$('runBtn').addEventListener('click',()=>{ running?stopRun():startRun(); });
+$('stepBtn').addEventListener('click',()=>{ stopRun(); if(finished()) return; nextStage(true); });
+$('pointBtn').addEventListener('click',()=>{
+  stopRun(); if(finished()||flying) return;
+  if(stage===4) nextStage(false);        // start next point
+  const go=()=>{ if(stage<3){ nextStage(false); setTimeout(go,120);} else if(stage===3){ nextStage(true);} };
+  go();
+});
+$('resetBtn').addEventListener('click',setup);
+['netSel','nSel','orderSel'].forEach(id=>$(id).addEventListener('change',setup));
+$('showW').addEventListener('change',()=>draw());
+$('joinDots').addEventListener('change',()=>draw());
+$('curveBtn').addEventListener('click',()=>{ showCurve=!showCurve; $('curveBtn').textContent=showCurve?'Hide full curve':'Reveal full curve'; draw(); });
+$('speed').addEventListener('input',()=>{ $('speedLbl').textContent=SPEEDLBL[+$('speed').value]; });
+$('speedLbl').textContent=SPEEDLBL[+$('speed').value];
+
+setup();
+</script>
+</body>
+</html>

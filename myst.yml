@@ -8,7 +8,8 @@ project:
   title: "MLE5243 — Current Topics in Materials AI"
   downloads: []
   static_files:
-    - data/L1_forward_pass_plotter.html
+     - sims
+    #- data/L1_forward_pass_plotter.html
   
   toc:
     - file: intro-python.md
