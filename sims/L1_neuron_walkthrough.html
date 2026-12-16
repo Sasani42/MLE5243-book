@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Walk Through a Neural Network – MLE5243</title>
+<style>
+  :root{
+    --ink:#1f2a44; --muted:#6b7590; --bg:#f6f8fc; --card:#ffffff;
+    --w:#d6455d; --w-bg:#fdecef; --b:#0f8f86; --b-bg:#e3f6f4;
+    --act:#6a4bc4; --ok:#1e9e5a; --ok-bg:#e6f7ee; --bad:#d93636; --bad-bg:#fde8e8;
+    --focus:#ff9f1c; --line:#a9b4cc;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg);}
+  header{padding:18px 24px 6px;max-width:1060px;margin:0 auto}
+  h1{font-size:1.45rem;margin:0 0 4px}
+  header p{margin:0;color:var(--muted)}
+  .tabs{display:flex;gap:8px;max-width:1060px;margin:14px auto 0;padding:0 24px;flex-wrap:wrap}
+  .tab{border:none;background:#e4e9f5;color:var(--ink);padding:10px 16px;border-radius:12px 12px 0 0;font-size:.95rem;cursor:pointer;font-weight:600}
+  .tab.active{background:var(--card);box-shadow:0 -2px 8px rgba(30,40,80,.06)}
+  main{max-width:1060px;margin:0 auto;padding:0 24px 40px}
+  .panel{background:var(--card);border-radius:0 14px 14px 14px;padding:16px 18px 20px;box-shadow:0 4px 18px rgba(30,40,80,.07)}
+  .story{background:#fff8e6;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:.95rem;line-height:1.45}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+  .controls label{font-size:.9rem;color:var(--muted)}
+  select,button.btn{font:inherit;font-size:.9rem;padding:7px 12px;border-radius:9px;border:1px solid #cfd6e6;background:#fff;color:var(--ink);cursor:pointer}
+  button.btn.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
+  button.btn.soft{background:#eef2fb}
+  button.btn:disabled{opacity:.45;cursor:not-allowed}
+  /* stage */
+  .stage-wrap{width:100%;overflow:hidden}
+  .stage{position:relative;width:1000px;height:500px;transform-origin:0 0}
+  .stage svg{position:absolute;inset:0}
+  .edge{stroke:var(--line);stroke-width:2.2;fill:none;transition:stroke .2s}
+  .edge.glow{stroke:var(--focus);stroke-width:4}
+  .node{fill:#fff;stroke:#7aa6d8;stroke-width:2.5}
+  .node.glow{stroke:var(--focus);stroke-width:4}
+  .actbox{fill:#f3efff;stroke:var(--act);stroke-width:2;rx:10}
+  .actbox.glow{stroke:var(--focus);stroke-width:4}
+  .tagw rect{fill:var(--w-bg);stroke:var(--w);stroke-width:1.6}
+  .tagw text{fill:var(--w);font-weight:700}
+  .tagb rect{fill:var(--b-bg);stroke:var(--b);stroke-width:1.6}
+  .tagb text{fill:var(--b);font-weight:700}
+  .tagw.glow rect,.tagb.glow rect{stroke:var(--focus);stroke-width:3.2}
+  .nlabel{font-size:20px;font-style:italic;fill:var(--ink);font-family:Georgia,serif}
+  .small{font-size:13px;fill:var(--muted)}
+  .vbox{position:absolute;width:76px;height:34px;transform:translate(-50%,-50%)}
+  .vbox .cap{position:absolute;top:-17px;left:2px;font-size:12px;color:var(--muted);white-space:nowrap}
+  .vbox input,.vbox .val{width:100%;height:100%;border-radius:8px;border:2px dashed #c4cbe0;background:#fafbff;text-align:center;font:inherit;font-size:15px;font-weight:600;color:var(--muted);display:flex;align-items:center;justify-content:center}
+  .vbox .val.done{border:2px solid var(--ok);background:var(--ok-bg);color:#11603a}
+  .vbox input{border:2.5px solid var(--focus);background:#fff7e8;color:var(--ink);outline:none;box-shadow:0 0 0 5px rgba(255,159,28,.22)}
+  .vbox input.wrong{border-color:var(--bad);background:var(--bad-bg);box-shadow:0 0 0 5px rgba(217,54,54,.2);animation:shake .35s}
+  @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  /* step card */
+  .below{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;margin-top:6px}
+  @media (max-width:820px){.below{grid-template-columns:1fr}}
+  .card{background:#f8faff;border:1px solid #e3e8f4;border-radius:12px;padding:14px 16px}
+  .card h3{margin:0 0 6px;font-size:1.02rem}
+  .stepno{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .formula{font-family:Georgia,"Times New Roman",serif;font-size:1.12rem;background:#fff;border-radius:8px;padding:8px 10px;margin:8px 0;border:1px solid #e6e9f2}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .answer{font:inherit;font-size:1.05rem;padding:8px 10px;border-radius:9px;border:2px solid #cfd6e6;width:150px}
+  .answer.wrong{border-color:var(--bad);background:var(--bad-bg)}
+  .msg{min-height:1.4em;margin-top:8px;font-weight:600}
+  .msg.bad{color:var(--bad)} .msg.good{color:var(--ok)} .msg.info{color:var(--act)}
+  .hint{margin-top:8px;font-size:.92rem;background:#fff;border-left:4px solid var(--act);padding:6px 10px;border-radius:6px;display:none}
+  .progress{height:8px;background:#e6eaf4;border-radius:99px;overflow:hidden;margin:6px 0 2px}
+  .progress > div{height:100%;background:linear-gradient(90deg,#ffb347,#1e9e5a);width:0;transition:width .3s}
+  table.data{border-collapse:collapse;width:100%;font-size:.92rem}
+  table.data th,table.data td{padding:5px 8px;border-bottom:1px solid #e6e9f2;text-align:center}
+  table.data tr.sel{background:#fff3dc}
+  table.data tr.clickable{cursor:pointer}
+  table.data tr.clickable:hover{background:#f2f5ff}
+  .pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.78rem;font-weight:700}
+  .pill.done{background:var(--ok-bg);color:var(--ok)} .pill.todo{background:#eef1f8;color:var(--muted)} .pill.auto{background:#f1ecff;color:var(--act)}
+  .celebrate{background:linear-gradient(90deg,#e9fbf1,#fff8e6);border-radius:10px;padding:10px 14px;margin-top:10px;display:none;font-weight:600}
+  .legend{font-size:.8rem;color:var(--muted);margin-top:4px}
+  footer{max-width:1060px;margin:0 auto;padding:0 24px 30px;color:var(--muted);font-size:.8rem}
+  kbd{background:#eef1f8;border-radius:4px;padding:0 5px;font-size:.85em}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧠 Walk Through a Neural Network — by hand!</h1>
+  <p>Follow the orange box. Calculate the value, type it in, press <kbd>Enter</kbd>. A calculator is your friend. Round to 2 decimal places.</p>
+</header>
+
+<div class="tabs" role="tablist">
+  <button class="tab active" data-mode="A" role="tab">Example 1 · A curve from one input (Slide 17)</button>
+  <button class="tab" data-mode="B" role="tab">Example 2 · Three inputs + ReLU (Slides 19–20)</button>
+</div>
+
+<main>
+<div class="panel">
+  <div class="story" id="story"></div>
+  <div class="controls" id="controls"></div>
+  <div class="stage-wrap" id="stageWrap"><div class="stage" id="stage"><svg id="svg" viewBox="0 0 1000 500" width="1000" height="500"></svg></div></div>
+
+  <div class="below">
+    <div class="card" id="stepCard">
+      <div class="stepno" id="stepNo"></div>
+      <div class="progress"><div id="prog"></div></div>
+      <h3 id="stepTitle"></h3>
+      <div id="stepText"></div>
+      <div class="formula" id="stepFormula"></div>
+      <div class="row">
+        <input class="answer" id="answer" type="text" inputmode="decimal" autocomplete="off" aria-label="Your answer">
+        <button class="btn primary" id="checkBtn">Check ✓</button>
+        <button class="btn soft" id="hintBtn">Hint 💡</button>
+        <button class="btn soft" id="showBtn" style="display:none">Show me the answer</button>
+      </div>
+      <div class="msg" id="msg" aria-live="polite"></div>
+      <div class="hint" id="hint"></div>
+      <div class="celebrate" id="celebrate"></div>
+    </div>
+    <div class="card" id="sideCard"></div>
+  </div>
+</div>
+</main>
+<footer>MLE5243 Current Topics in Materials AI · Lecture 1 companion. Example 1 weights follow the slide (a 1-2-1 network with softplus activations); its data are made-up toy numbers, shaped like an age-hardening curve.</footer>
+
+<script>
+// ------------------------------------------------------------------
+// Activation functions
+// ------------------------------------------------------------------
+const ACTS = {
+  relu:     {name:'ReLU',     f:z=>Math.max(0,z),            sym:'max(0, z)',        hint:z=>`max(0, ${fmt(z)})`},
+  softplus: {name:'Softplus', f:z=>Math.log1p(Math.exp(z)),   sym:'ln(1 + e<sup>z</sup>)', hint:z=>`ln(1 + e<sup>${fmt(z)}</sup>)`},
+  sigmoid:  {name:'Sigmoid',  f:z=>1/(1+Math.exp(-z)),        sym:'1 / (1 + e<sup>−z</sup>)', hint:z=>`1 / (1 + e<sup>${fmt(-z)}</sup>)`},
+  linear:   {name:'Linear (no activation)', f:z=>z,            sym:'z',                hint:z=>`${fmt(z)} (unchanged!)`},
+};
+function fmt(v){
+  if (v===null||v===undefined||isNaN(v)) return '?';
+  const r = Math.round(v*100)/100;
+  return (Object.is(r,-0)?0:r).toString();
+}
+function sgn(v){ return v<0 ? `(${fmt(v)})` : fmt(v); }
+const SUB = ['₀','₁','₂','₃','₄','₅'];
+
+// ------------------------------------------------------------------
+// Networks
+// ------------------------------------------------------------------
+// Example 1: slide 17 (1 input -> 2 softplus -> 1). Toy age-hardening data.
+const NET_A = {
+  inputs:[{name:'x', y:250}],
+  hidden:[
+    {y:120, b:2.14,  in:[{from:0, w:-34.4}], v:-1.3},
+    {y:380, b:1.29,  in:[{from:0, w:-2.52}], v: 2.28},
+  ],
+  c:-0.58, act:'softplus', products:false,
+};
+const DATA_A = [
+  {x:0.0, y:0.10}, {x:0.1, y:2.00}, {x:0.2, y:2.20}, {x:0.4, y:1.25},
+  {x:0.6, y:0.85}, {x:0.8, y:0.25}, {x:1.0, y:0.05},
+];
+// Example 2: slide 19 (3 inputs -> 2 ReLU -> 1)
+const SLIDE19 = {
+  inputs:[{name:'x₁', y:80, val:12},{name:'x₂', y:250, val:20},{name:'x₃', y:420, val:42}],
+  hidden:[
+    {y:140, b:5.2,  in:[{from:0,w:2.0},{from:1,w:1.5}], v:4.1},
+    {y:360, b:-2,   in:[{from:1,w:0},{from:2,w:1}],     v:3},
+  ],
+  c:-1.2, act:'relu', products:true,
+};
+
+// ------------------------------------------------------------------
+// Geometry
+// ------------------------------------------------------------------
+const X_IN=70, X_SUM=400, X_Z=468, X_ACT=538, X_A=634, X_OUT=860, Y_OUT=250, R=28;
+function lerp(a,b,t){return a+(b-a)*t}
+
+// ------------------------------------------------------------------
+// State
+// ------------------------------------------------------------------
+let mode='A';
+let net=null;           // current network
+let xvals=[];           // current input values
+let steps=[];           // list of steps
+let cur=0;              // current step index
+let acc={};             // accepted values by step id
+let tries=0;
+let dataState=DATA_A.map(()=>({status:'todo', y:null}));
+let selRow=1;           // selected data row for mode A
+let revealed=false;
+let scenario='slide';
+let actChoice='relu';
+
+// ------------------------------------------------------------------
+// Build steps for a network
+// ------------------------------------------------------------------
+function buildSteps(){
+  const S=[]; const A=ACTS[net.act];
+  net.hidden.forEach((h,j)=>{
+    const jj=SUB[j+1]; const where = j===0?'top':'bottom';
+    const hy=h.y;
+    if(net.products){
+      h.in.forEach((e,k)=>{
+        const iname=net.inputs[e.from].name;
+        const ex=lerp(X_IN,X_SUM,0.70), ey=lerp(net.inputs[e.from].y,hy,0.70);
+        S.push({id:`p${j}${k}`, cap:`${iname}×w`, x:ex, y:ey,
+          title:`Multiply ${iname} by its weight`,
+          text:`Each connection has a <b style="color:var(--w)">weight</b>. The signal travelling along it is the input times the weight.`,
+          formula:()=>`${iname} × w = <b>?</b>`,
+          hint:()=>`${fmt(xvals[e.from])} × ${sgn(e.w)}`,
+          truth:()=>xvals[e.from]*e.w,
+          hl:[`e${j}_${k}`,`tw${j}_${k}`,`in${e.from}`],
+          note:()=> e.w===0 ? `🔌 Weight = 0 means this wire is cut. ${iname} has no say in the ${where} neuron!` : ''});
+      });
+    }
+    // weighted sum
+    S.push({id:`z${j}`, cap:`z${jj}`, x:X_Z, y:hy,
+      title:`Add it all up in the ${where} neuron`,
+      text: net.products
+        ? `Add all the signals arriving at this neuron, then add the neuron's <b style="color:var(--b)">bias</b>.`
+        : `Multiply the input by the <b style="color:var(--w)">weight</b>, then add the <b style="color:var(--b)">bias</b>.`,
+      formula:()=> net.products
+        ? `z${jj} = ${h.in.map((e,k)=>`(${net.inputs[e.from].name}×w)`).join(' + ')} + b${jj} = <b>?</b>`
+        : `z${jj} = x × w + b${jj} = <b>?</b>`,
+      hint:()=> net.products
+        ? `${h.in.map((e,k)=>sgn(acc[`p${j}${k}`])).join(' + ')} + ${sgn(h.b)}`
+        : `${fmt(xvals[0])} × ${sgn(h.in[0].w)} + ${sgn(h.b)}`,
+      truth:()=> net.products
+        ? h.in.reduce((s,e,k)=>s+acc[`p${j}${k}`],0)+h.b
+        : xvals[0]*h.in[0].w + h.b,
+      hl: net.products ? [`sum${j}`,`tb${j}`] : [`sum${j}`,`tb${j}`,`e${j}_0`,`tw${j}_0`,`in0`],
+      note:()=>''});
+    // activation
+    S.push({id:`a${j}`, cap:`a${jj}`, x:X_A, y:hy,
+      title:`Switch on? Apply the activation function`,
+      text:`Now push z${jj} through the activation function <b style="color:var(--act)">${A.name}</b>.`,
+      formula:()=>`a${jj} = ${A.name}(z${jj}) = ${A.sym.replace(/z/g,'z'+jj)} = <b>?</b>`,
+      hint:()=>A.hint(acc[`z${j}`]),
+      truth:()=>A.f(acc[`z${j}`]),
+      hl:[`act${j}`],
+      note:()=> (net.act==='relu' && acc[`z${j}`]<0) ? `😴 z${jj} is negative, so ReLU gives 0. This neuron is asleep — nothing flows out of it!` :
+                (net.act==='relu' ? `⚡ z${jj} is positive, so ReLU lets it straight through. The neuron fires!` : '')});
+  });
+  net.hidden.forEach((h,j)=>{
+    const jj=SUB[j+1];
+    const qx=lerp(X_A+38,X_OUT,0.6), qy=lerp(h.y,Y_OUT,0.6);
+    S.push({id:`q${j}`, cap:`a${jj}×v${jj}`, x:qx, y:qy,
+      title:`Scale the ${j===0?'top':'bottom'} neuron's output`,
+      text:`The neuron's output travels to the final node along another weighted connection.`,
+      formula:()=>`a${jj} × v${jj} = <b>?</b>`,
+      hint:()=>`${fmt(acc[`a${j}`])} × ${sgn(h.v)}`,
+      truth:()=>acc[`a${j}`]*h.v,
+      hl:[`o${j}`,`tv${j}`],
+      note:()=> Math.abs(acc[`a${j}`])<1e-9 ? `Zero times anything is zero — a sleeping neuron adds nothing here.` : ''});
+  });
+  S.push({id:'y', cap:'y (output)', x:X_OUT+92, y:Y_OUT,
+    title:'Final answer: the output node',
+    text:`Add the two scaled signals and the output <b style="color:var(--b)">bias</b>. (No activation on the output here.)`,
+    formula:()=>`y = (a₁×v₁) + (a₂×v₂) + c = <b>?</b>`,
+    hint:()=>`${sgn(acc.q0)} + ${sgn(acc.q1)} + ${sgn(net.c)}`,
+    truth:()=>acc.q0+acc.q1+net.c,
+    hl:['out','tc'],
+    note:()=>''});
+  return S;
+}
+
+// full forward pass (true values)
+function forward(n, xs){
+  const A=ACTS[n.act];
+  const a=n.hidden.map(h=>A.f(h.in.reduce((s,e)=>s+xs[e.from]*e.w,0)+h.b));
+  return n.hidden.reduce((s,h,j)=>s+a[j]*h.v,0)+n.c;
+}
+
+// ------------------------------------------------------------------
+// Drawing
+// ------------------------------------------------------------------
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,parent,text){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!==undefined)e.textContent=text;(parent||svg).appendChild(e);return e;}
+function tag(cls,id,x,y,label){
+  const g=el('g',{class:cls,id});
+  const w=Math.max(48,label.length*9+16);
+  el('rect',{x:x-w/2,y:y-14,width:w,height:28,rx:7},g);
+  el('text',{x,y:y+5,'text-anchor':'middle','font-size':15},g,label.replace(/-/g,'−'));
+  return g;
+}
+function actGlyph(g,cx,cy,kind){
+  // tiny plot of the activation inside the box
+  const pts=[]; const f=ACTS[kind].f;
+  for(let i=0;i<=20;i++){const z=-3+6*i/20;let v=f(z);
+    if(kind==='sigmoid') v=v*3; if(kind==='linear') v=z/2+1.5; if(kind==='relu') v=v; if(kind==='softplus') v=v;
+    pts.push([cx-22+44*i/20, cy+14-Math.min(3.2,Math.max(-0.2,v))*8]);}
+  el('line',{x1:cx-24,y1:cy+14,x2:cx+24,y2:cy+14,stroke:'#b9b0dd','stroke-width':1},g);
+  el('line',{x1:cx,y1:cy-18,x2:cx,y2:cy+18,stroke:'#b9b0dd','stroke-width':1},g);
+  el('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:'#6a4bc4','stroke-width':2.4},g);
+}
+let svg;
+function draw(){
+  svg=document.getElementById('svg'); svg.innerHTML='';
+  const stage=document.getElementById('stage');
+  stage.querySelectorAll('.vbox').forEach(n=>n.remove());
+  // edges input -> sum
+  net.hidden.forEach((h,j)=>{
+    h.in.forEach((e,k)=>{
+      const iy=net.inputs[e.from].y;
+      el('line',{class:'edge',id:`e${j}_${k}`,x1:X_IN+R,y1:iy,x2:X_SUM-R,y2:h.y});
+    });
+    el('line',{class:'edge',x1:X_SUM+R,y1:h.y,x2:X_ACT-26,y2:h.y});
+    el('line',{class:'edge',x1:X_ACT+26,y1:h.y,x2:X_A-38,y2:h.y});
+    el('line',{class:'edge',id:`o${j}`,x1:X_A+38,y1:h.y,x2:X_OUT-R,y2:Y_OUT});
+  });
+  el('line',{class:'edge',x1:X_OUT+R,y1:Y_OUT,x2:X_OUT+52,y2:Y_OUT});
+  // input nodes
+  net.inputs.forEach((n,i)=>{
+    el('circle',{class:'node',id:`in${i}`,cx:X_IN,cy:n.y,r:R});
+    el('text',{class:'nlabel',x:X_IN,y:n.y-R-8,'text-anchor':'middle'},null,n.name);
+    el('text',{x:X_IN,y:n.y+6,'text-anchor':'middle','font-size':16,'font-weight':700,fill:'#1f2a44'},null,fmt(xvals[i]));
+  });
+  // hidden
+  net.hidden.forEach((h,j)=>{
+    el('circle',{class:'node',id:`sum${j}`,cx:X_SUM,cy:h.y,r:R});
+    el('text',{x:X_SUM,y:h.y+8,'text-anchor':'middle','font-size':24,fill:'#7aa6d8'},null,'Σ');
+    const g=el('g',{});
+    el('rect',{class:'actbox',id:`act${j}`,x:X_ACT-26,y:h.y-24,width:52,height:48,rx:10},g);
+    actGlyph(g,X_ACT,h.y,net.act);
+    el('text',{class:'small',x:X_ACT,y:h.y+(j===0?-32:42),'text-anchor':'middle'},null,ACTS[net.act].name);
+    // weights on incoming edges
+    h.in.forEach((e,k)=>{
+      const iy=net.inputs[e.from].y;
+      const t = net.products?0.33:0.42;
+      tag('tagw',`tw${j}_${k}`,lerp(X_IN,X_SUM,t),lerp(iy,h.y,t),'×'+fmt(e.w));
+    });
+    tag('tagb',`tb${j}`,X_SUM,h.y+(j===0?-52:52),(h.b<0?'':'+')+fmt(h.b));
+    // outgoing weight
+    tag('tagw',`tv${j}`,lerp(X_A+38,X_OUT,0.25),lerp(h.y,Y_OUT,0.25)+(j===0?-20:20),'×'+fmt(h.v));
+  });
+  el('circle',{class:'node',id:'out',cx:X_OUT,cy:Y_OUT,r:R});
+  el('text',{x:X_OUT,y:Y_OUT+8,'text-anchor':'middle','font-size':24,fill:'#7aa6d8'},null,'Σ');
+  tag('tagb','tc',X_OUT,Y_OUT+56,(net.c<0?'':'+')+fmt(net.c));
+  // value boxes
+  steps.forEach((s,i)=>{
+    const d=document.createElement('div'); d.className='vbox'; d.style.left=s.x+'px'; d.style.top=s.y+'px'; d.id='vb_'+s.id;
+    const cap=document.createElement('div'); cap.className='cap'; cap.innerHTML=s.cap; d.appendChild(cap);
+    if(i===cur && cur<steps.length){
+      const inp=document.createElement('input'); inp.type='text'; inp.inputMode='decimal'; inp.id='boxInput'; inp.setAttribute('aria-label',s.cap);
+      inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'){document.getElementById('answer').value=inp.value;check();}});
+      inp.addEventListener('input',()=>{document.getElementById('answer').value=inp.value; inp.classList.remove('wrong');document.getElementById('answer').classList.remove('wrong');});
+      d.appendChild(inp);
+    } else {
+      const v=document.createElement('div'); v.className='val'+(s.id in acc?' done':''); v.textContent = (s.id in acc)? fmt(acc[s.id]) : '?';
+      d.appendChild(v);
+    }
+    stage.appendChild(d);
+  });
+  // highlight
+  if(cur<steps.length) steps[cur].hl.forEach(id=>{const e=document.getElementById(id); if(e) e.classList.add('glow');});
+  fitStage();
+}
+function fitStage(){
+  const wrap=document.getElementById('stageWrap'); const st=document.getElementById('stage');
+  const s=Math.min(1, wrap.clientWidth/1000);
+  st.style.transform=`scale(${s})`; wrap.style.height=(500*s)+'px';
+}
+window.addEventListener('resize',fitStage);
+
+// ------------------------------------------------------------------
+// Step card
+// ------------------------------------------------------------------
+const CHEERS=['Nice! ✓','Spot on! ✓','Yes! ✓','You got it! ✓','Correct! ✓','Brilliant! ✓'];
+function renderCard(){
+  const ans=document.getElementById('answer');
+  ans.value=''; ans.classList.remove('wrong');
+  document.getElementById('hint').style.display='none';
+  document.getElementById('showBtn').style.display='none';
+  document.getElementById('prog').style.width=(100*cur/steps.length)+'%';
+  const done = cur>=steps.length;
+  document.getElementById('celebrate').style.display = done?'block':'none';
+  ['answer','checkBtn','hintBtn'].forEach(id=>document.getElementById(id).disabled=done);
+  if(done){
+    document.getElementById('stepNo').textContent=`All ${steps.length} steps done`;
+    document.getElementById('stepTitle').textContent='🎉 You just ran a neural network by hand!';
+    document.getElementById('stepText').innerHTML='This is exactly what a computer does — just millions of times faster.';
+    document.getElementById('stepFormula').innerHTML=`y = <b>${fmt(acc.y)}</b>`;
+    document.getElementById('celebrate').innerHTML = mode==='A'
+      ? (dataState.filter(d=>d.status==='done').length<DATA_A.length ? '👉 Pick another x in the table to try a new data point.' : '🌟 Every point done by hand. Legend!')
+      : '👉 Press <b>New example</b> to get fresh numbers, or change the activation function and see what happens.';
+    return;
+  }
+  const s=steps[cur];
+  document.getElementById('stepNo').textContent=`Step ${cur+1} of ${steps.length}`;
+  document.getElementById('stepTitle').innerHTML=s.title;
+  document.getElementById('stepText').innerHTML=s.text;
+  document.getElementById('stepFormula').innerHTML=s.formula();
+  tries=0;
+  const bi=document.getElementById('boxInput'); if(bi) setTimeout(()=>bi.focus({preventScroll:true}),30);
+}
+function parseNum(str){
+  if(str===undefined) return NaN;
+  str=str.trim().replace(/−/g,'-').replace(/,/g,'');
+  if(str===''||!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(str)) return NaN;
+  return parseFloat(str);
+}
+function setMsg(t,cls){const m=document.getElementById('msg'); m.innerHTML=t; m.className='msg '+(cls||'');}
+function check(){
+  if(cur>=steps.length) return;
+  const s=steps[cur];
+  const ans=document.getElementById('answer'); const bi=document.getElementById('boxInput');
+  const raw = ans.value!=='' ? ans.value : (bi?bi.value:'');
+  const v=parseNum(raw);
+  if(isNaN(v)){ setMsg('Please type a number (e.g. 2.14 or -0.31).','bad'); return; }
+  const t=s.truth();
+  const tol=Math.max(0.011, 0.002*Math.abs(t));
+  if(Math.abs(v-t)<=tol){
+    acc[s.id]=v;
+    const note=s.note();
+    setMsg(CHEERS[Math.floor(Math.random()*CHEERS.length)] + (note?`<div style="font-weight:500;color:var(--act);margin-top:4px">${note}</div>`:''),'good');
+    advance();
+  } else {
+    tries++;
+    ans.classList.add('wrong'); if(bi){bi.classList.remove('wrong'); void bi.offsetWidth; bi.classList.add('wrong');}
+    setMsg('❌ Value incorrect, try again','bad');
+    if(tries>=1){ document.getElementById('hint').style.display='block'; document.getElementById('hint').innerHTML='💡 Plug in the numbers: '+s.hint(); }
+    if(tries>=3) document.getElementById('showBtn').style.display='inline-block';
+  }
+}
+function showAnswer(){
+  const s=steps[cur]; const t=Math.round(s.truth()*100)/100;
+  acc[s.id]=t;
+  setMsg(`The answer was <b>${fmt(t)}</b> (${s.hint()}). Have another go at the next one! 💪`,'info');
+  advance();
+}
+function advance(){
+  cur++;
+  if(cur>=steps.length && mode==='A'){
+    dataState[selRow]={status:'done', y:acc.y};
+    renderSideA();
+  }
+  draw(); renderCard();
+}
+
+// ------------------------------------------------------------------
+// Mode A side panel: data table + chart
+// ------------------------------------------------------------------
+function renderSideA(){
+  const side=document.getElementById('sideCard');
+  const nDone=dataState.filter(d=>d.status==='done').length;
+  let h=`<h3>📈 Data points <span class="small" style="font-weight:400;color:var(--muted)">(click a row to work on it)</span></h3>
+  <table class="data"><tr><th>x</th><th>y data</th><th>y from network</th><th></th></tr>`;
+  DATA_A.forEach((d,i)=>{
+    const st=dataState[i];
+    const pill = st.status==='done'?'<span class="pill done">by hand ✓</span>':st.status==='auto'?'<span class="pill auto">computer</span>':'<span class="pill todo">to do</span>';
+    h+=`<tr class="clickable ${i===selRow?'sel':''}" data-i="${i}"><td>${d.x}</td><td>${d.y}</td><td>${st.y===null?'–':fmt(st.y)}</td><td>${pill}</td></tr>`;
+  });
+  h+=`</table><div id="chart" style="margin-top:10px"></div>
+  <div class="row"><button class="btn" id="revealBtn" ${nDone<2?'disabled':''}>🤖 Let the computer do the rest</button>
+  <span class="small" style="color:var(--muted);font-size:.82rem">${nDone<2?`Do at least 2 points by hand first (${nDone}/2)`:''}</span></div>`;
+  side.innerHTML=h;
+  side.querySelectorAll('tr.clickable').forEach(tr=>tr.addEventListener('click',()=>{selRow=+tr.dataset.i; startPointA();}));
+  document.getElementById('revealBtn').addEventListener('click',()=>{
+    revealed=true;
+    DATA_A.forEach((d,i)=>{ if(dataState[i].status!=='done') dataState[i]={status:'auto',y:forward(NET_A,[d.x])}; });
+    renderSideA();
+  });
+  drawChart();
+}
+function drawChart(){
+  const W=430,H=230,L=40,B=30,T=12,Rr=12;
+  const xs=v=>L+(W-L-Rr)*v, ys=v=>H-B-(H-B-T)*((v+0.5)/3.0);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:${W}px;background:#fff;border-radius:8px;border:1px solid #e6e9f2">`;
+  // axes
+  s+=`<line x1="${L}" y1="${ys(0)}" x2="${W-Rr}" y2="${ys(0)}" stroke="#ccd3e3"/>`;
+  s+=`<line x1="${L}" y1="${T}" x2="${L}" y2="${H-B}" stroke="#ccd3e3"/>`;
+  [0,0.5,1].forEach(v=>s+=`<text x="${xs(v)}" y="${H-10}" font-size="11" text-anchor="middle" fill="#6b7590">${v}</text>`);
+  [0,1,2].forEach(v=>s+=`<text x="${L-6}" y="${ys(v)+4}" font-size="11" text-anchor="end" fill="#6b7590">${v}</text><line x1="${L}" x2="${W-Rr}" y1="${ys(v)}" y2="${ys(v)}" stroke="#f0f2f7"/>`);
+  s+=`<text x="${(W+L)/2}" y="${H-1}" font-size="11" text-anchor="middle" fill="#6b7590">x (normalised ageing time)</text>`;
+  if(revealed){
+    let p=''; for(let i=0;i<=200;i++){const x=i/200; p+=`${xs(x)},${ys(forward(NET_A,[x]))} `;}
+    s+=`<polyline points="${p}" fill="none" stroke="#6a4bc4" stroke-width="2.5"/>`;
+  }
+  DATA_A.forEach(d=>s+=`<circle cx="${xs(d.x)}" cy="${ys(d.y)}" r="5" fill="#3f7fd0"/>`);
+  dataState.forEach((st,i)=>{ if(st.y!==null){const x=xs(DATA_A[i].x), y=ys(st.y);
+    s+=`<rect x="${x-5}" y="${y-5}" width="10" height="10" fill="${st.status==='done'?'#ff9f1c':'#b9a9ec'}" stroke="#fff" transform="rotate(45 ${x} ${y})"/>`;}});
+  s+='</svg>';
+  s+=`<div class="legend"><span style="color:#3f7fd0">●</span> data (y) &nbsp; <span style="color:#ff9f1c">◆</span> your network output &nbsp; ${revealed?'<span style="color:#6a4bc4">━</span> network curve for all x':''}</div>`;
+  if(revealed) s+=`<div class="story" style="margin-top:8px">✨ The network's curve follows the data! With the <i>right</i> weights and biases, two simple softplus "bends" add up to this shape. Next lecture topic: how do we <b>find</b> those weights? (Answer: backpropagation!)</div>`;
+  document.getElementById('chart').innerHTML=s;
+}
+function startPointA(){
+  xvals=[DATA_A[selRow].x]; acc={}; cur=0; steps=buildSteps(); setMsg('');
+  draw(); renderCard(); renderSideA();
+}
+
+// ------------------------------------------------------------------
+// Mode B side panel + generator
+// ------------------------------------------------------------------
+function rnd(a,b){return a+Math.random()*(b-a)}
+function pick(arr){return arr[Math.floor(Math.random()*arr.length)]}
+function r1(v){return Math.round(v*10)/10}
+function generate(kind){
+  const W=[-2,-1.5,-1,-0.5,0.5,1,1.5,2,2.5,3];
+  for(let tries=0;tries<5000;tries++){
+    const xs=[1+Math.floor(Math.random()*20),1+Math.floor(Math.random()*20),1+Math.floor(Math.random()*20)];
+    const n=JSON.parse(JSON.stringify(SLIDE19));
+    n.inputs.forEach((p,i)=>p.val=xs[i]);
+    n.hidden.forEach(h=>{h.b=r1(rnd(-12,12)); h.in.forEach(e=>e.w=(kind==='surprise'&&Math.random()<0.15)?0:pick(W)); h.v=pick([-2,-1.5,-1,0.5,1,1.5,2,2.5,3,4]);});
+    n.c=r1(rnd(-5,5));
+    if(kind==='zero'){ const h=pick(n.hidden); pick(h.in).w=0; }
+    const z=n.hidden.map(h=>h.in.reduce((s,e)=>s+xs[e.from]*e.w,0)+h.b);
+    if(kind==='sleep'){ if(!((z[0]<0)!==(z[1]<0))) continue; }
+    if(kind==='zero'){ if(z[0]<0 || z[1]<0) continue; }
+    if(kind==='surprise'){ /* anything goes */ }
+    return n;
+  }
+  return JSON.parse(JSON.stringify(SLIDE19));
+}
+function renderSideB(){
+  const side=document.getElementById('sideCard');
+  side.innerHTML=`<h3>🔍 What to look out for</h3>
+  <ul style="margin:6px 0 0 18px;padding:0;line-height:1.55;font-size:.93rem">
+    <li><b style="color:var(--w)">Red boxes</b> are weights (w, v). <b style="color:var(--b)">Green boxes</b> are biases (b, c).</li>
+    <li>A weight of <b>0</b> cuts the wire — that input is ignored by that neuron.</li>
+    <li>With <b>ReLU</b>, if z is negative the neuron outputs <b>0</b> — it is "asleep" and the whole path goes quiet.</li>
+    <li>Try the <b>same numbers</b> with a different activation. What changes? What stays the same?</li>
+  </ul>
+  <div class="story" style="margin-top:12px">🧮 Challenge types<br>
+  <b>Zero weight</b> – one connection has weight 0.<br>
+  <b>Sleeping neuron</b> – one neuron gets a negative z.<br>
+  <b>Surprise me</b> – anything goes!</div>`;
+}
+function setupB(n){
+  net=n; net.act=actChoice; xvals=net.inputs.map(p=>p.val); acc={}; cur=0; steps=buildSteps(); setMsg('');
+  draw(); renderCard(); renderSideB();
+}
+
+// ------------------------------------------------------------------
+// Modes
+// ------------------------------------------------------------------
+function setMode(m){
+  mode=m;
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.mode===m));
+  const story=document.getElementById('story'), ctr=document.getElementById('controls');
+  if(m==='A'){
+    story.innerHTML=`🔬 <b>The story:</b> We age-harden an alloy. Hardness shoots up quickly, then slowly drops (over-ageing). Can a tiny neural network draw this curve?
+    Its weights and biases are <b>already trained</b> (from the slide). Your job: feed in an <i>x</i> and calculate, step by step, what comes out. Two softplus neurons, one output.`;
+    ctr.innerHTML=`<span class="small" style="color:var(--muted)">Working on x = <b id="curx"></b> · choose another point in the table →</span>
+      <button class="btn soft" id="resetA">↺ Start this point again</button>`;
+    document.getElementById('resetA').addEventListener('click',startPointA);
+    net=JSON.parse(JSON.stringify(NET_A));
+    startPointA();
+    document.getElementById('curx').textContent=DATA_A[selRow].x;
+  } else {
+    story.innerHTML=`🧩 <b>The puzzle from the slides:</b> three inputs, two ReLU neurons, one output. Start with the slide's numbers (x₁=12, x₂=20, x₃=42), then press <b>New example</b> for fresh numbers — including zero weights and neurons that never switch on.`;
+    ctr.innerHTML=`<label for="scen">Challenge</label>
+      <select id="scen"><option value="slide">Slide 19 numbers</option><option value="zero">Zero weight</option><option value="sleep">Sleeping neuron (z &lt; 0)</option><option value="surprise">Surprise me!</option></select>
+      <label for="actSel">Activation</label>
+      <select id="actSel"><option value="relu">ReLU</option><option value="softplus">Softplus</option><option value="sigmoid">Sigmoid</option><option value="linear">Linear (none)</option></select>
+      <button class="btn primary" id="newBtn">🎲 New example</button>
+      <button class="btn soft" id="resetB">↺ Start again</button>`;
+    document.getElementById('scen').value=scenario; document.getElementById('actSel').value=actChoice;
+    document.getElementById('scen').addEventListener('change',e=>{scenario=e.target.value; setupB(scenario==='slide'?JSON.parse(JSON.stringify(SLIDE19)):generate(scenario));});
+    document.getElementById('actSel').addEventListener('change',e=>{actChoice=e.target.value; const keep=JSON.parse(JSON.stringify(net)); setupB(keep);});
+    document.getElementById('newBtn').addEventListener('click',()=>{ if(scenario==='slide'){scenario='surprise';document.getElementById('scen').value='surprise';} setupB(generate(scenario)); });
+    document.getElementById('resetB').addEventListener('click',()=>{const keep=JSON.parse(JSON.stringify(net)); setupB(keep);});
+    setupB(JSON.parse(JSON.stringify(SLIDE19)));
+  }
+}
+// patch startPointA to update x label
+const _startA=startPointA;
+startPointA=function(){ _startA(); const c=document.getElementById('curx'); if(c) c.textContent=DATA_A[selRow].x; };
+
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>setMode(t.dataset.mode)));
+document.getElementById('checkBtn').addEventListener('click',check);
+document.getElementById('answer').addEventListener('keydown',e=>{if(e.key==='Enter')check();});
+document.getElementById('answer').addEventListener('input',e=>{e.target.classList.remove('wrong'); const bi=document.getElementById('boxInput'); if(bi){bi.value=e.target.value;bi.classList.remove('wrong');}});
+document.getElementById('hintBtn').addEventListener('click',()=>{ if(cur<steps.length){const h=document.getElementById('hint'); h.style.display='block'; h.innerHTML='💡 Plug in the numbers: '+steps[cur].hint();}});
+document.getElementById('showBtn').addEventListener('click',showAnswer);
+
+const params=new URLSearchParams(location.search);
+setMode(params.get('mode')==='B'?'B':'A');
+</script>
+</body>
+</html>
