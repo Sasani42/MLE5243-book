@@ -12,10 +12,9 @@ project:
     #- data/L1_forward_pass_plotter.html
   
   toc:
-    - file: intro-python.md
+    - file: week00-0_Introduction.ipynb
     - title: "Week 0 — Getting Ready"
       children:
-        - file: week00-0_Introduction.ipynb
         - file: week00-1_lecture.ipynb
         - file: week00-2_python.ipynb
         - file: week00-3_packages.ipynb
